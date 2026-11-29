@@ -14,6 +14,8 @@ All API routes are prefixed with `/api`:
 | `GET` | `/api/gallery` | List gallery images ordered for masonry display |
 | `POST` | `/api/contact` | Save contact form submission (`name`, `email`, `message`) |
 | `POST` | `/api/newsletter` | Subscribe an email to Coffee Club (`409` on duplicate) |
+| `POST` | `/api/orders` | Create a pickup/delivery order with server-verified pricing |
+| `GET` | `/api/orders/{order_id}` | Retrieve order confirmation details |
 
 Interactive API docs are available at `/docs` once running.
 

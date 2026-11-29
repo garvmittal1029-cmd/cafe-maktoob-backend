@@ -8,6 +8,8 @@ from app.models import (
     GalleryImage,
     MenuItem,
     NewsletterSubscriber,
+    Order,
+    OrderItem,
     Special,
 )
 from app.schemas import (
@@ -18,6 +20,9 @@ from app.schemas import (
     MenuCategory,
     MenuItemOut,
     NewsletterCreate,
+    OrderCreate,
+    OrderItemOut,
+    OrderResponse,
     SpecialOut,
 )
 
@@ -125,5 +130,99 @@ def subscribe_newsletter(
     return ActionResponse(
         success=True,
         message="Welcome to the Coffee Club!",
+    )
+
+
+def _build_catalog_lookup(db: Session) -> dict[str, tuple[str, float]]:
+    """Build case-insensitive name -> (canonical_name, price) catalog from menu and specials."""
+    catalog: dict[str, tuple[str, float]] = {}
+    for menu_item in db.query(MenuItem).filter(MenuItem.is_available.is_(True)).all():
+        catalog[menu_item.name.strip().lower()] = (menu_item.name, float(menu_item.price))
+    for special in db.query(Special).filter(Special.is_active.is_(True)).all():
+        catalog[special.name.strip().lower()] = (special.name, float(special.price))
+    return catalog
+
+
+@router.post(
+    "/orders",
+    response_model=OrderResponse,
+    status_code=status.HTTP_201_CREATED,
+    tags=["orders"],
+)
+def create_order(
+    payload: OrderCreate,
+    db: Session = Depends(get_db),
+) -> OrderResponse:
+    """Create a pickup or delivery order with server-verified catalog pricing."""
+    catalog = _build_catalog_lookup(db)
+    aggregated: dict[str, tuple[str, float, int]] = {}
+
+    for requested in payload.items:
+        key = requested.name.lower()
+        if key not in catalog:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Unknown or unavailable menu item: {requested.name}",
+            )
+        canonical_name, unit_price = catalog[key]
+        if key in aggregated:
+            _, _, prev_qty = aggregated[key]
+            aggregated[key] = (canonical_name, unit_price, prev_qty + requested.quantity)
+        else:
+            aggregated[key] = (canonical_name, unit_price, requested.quantity)
+
+    order_items: list[OrderItem] = []
+    total_amount = 0.0
+    for canonical_name, unit_price, quantity in aggregated.values():
+        line_total = round(unit_price * quantity, 2)
+        total_amount = round(total_amount + line_total, 2)
+        order_items.append(
+            OrderItem(
+                item_name=canonical_name,
+                unit_price=unit_price,
+                quantity=quantity,
+                line_total=line_total,
+            )
+        )
+
+    order = Order(
+        customer_name=payload.customer_name,
+        customer_email=payload.customer_email,
+        customer_phone=payload.customer_phone,
+        fulfillment_type=payload.fulfillment_type,
+        notes=payload.notes,
+        total_amount=total_amount,
+        status="confirmed",
+        items=order_items,
+    )
+    db.add(order)
+    db.commit()
+    db.refresh(order)
+
+    return OrderResponse(
+        success=True,
+        order_id=order.id,
+        status=order.status,
+        fulfillment_type=order.fulfillment_type,
+        total_amount=order.total_amount,
+        message=f"Thank you, {order.customer_name}! Your {order.fulfillment_type} order #{order.id} is confirmed.",
+        items=[OrderItemOut.model_validate(item) for item in order.items],
+    )
+
+
+@router.get("/orders/{order_id}", response_model=OrderResponse, tags=["orders"])
+def get_order(order_id: int, db: Session = Depends(get_db)) -> OrderResponse:
+    """Retrieve a previously placed order by ID."""
+    order = db.query(Order).filter(Order.id == order_id).first()
+    if order is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found.")
+    return OrderResponse(
+        success=True,
+        order_id=order.id,
+        status=order.status,
+        fulfillment_type=order.fulfillment_type,
+        total_amount=order.total_amount,
+        message=f"Order #{order.id} ({order.status})",
+        items=[OrderItemOut.model_validate(item) for item in order.items],
     )
 

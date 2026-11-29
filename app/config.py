@@ -8,7 +8,7 @@ class Settings(BaseSettings):
     APP_NAME: str = "Brew & Bloom API"
     DATABASE_URL: str = "sqlite:///./brew_and_bloom.db"
     CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173"
-    CORS_ORIGIN_REGEX: str | None = r"https://.*\.pages\.dev"
+    CORS_ORIGIN_REGEX: str | None = r"https://.*\.(pages\.dev|onrender\.com)"
     PORT: int = 5000
     SEED_ON_STARTUP: bool = True
 

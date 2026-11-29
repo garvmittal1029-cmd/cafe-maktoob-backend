@@ -22,7 +22,7 @@ services:
       - key: CORS_ORIGINS
         value: http://localhost:5173
       - key: CORS_ORIGIN_REGEX
-        value: https://.*\.pages\.dev
+        value: https://.*\.(pages\.dev|onrender\.com)
       - key: SEED_ON_STARTUP
         value: "true"
 

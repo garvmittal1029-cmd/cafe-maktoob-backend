@@ -140,3 +140,44 @@ def test_cors_headers():
         assert res.headers.get("access-control-allow-origin") == origin
 
 
+def test_create_and_fetch_order():
+    client = create_test_client()
+
+    res = client.post(
+        "/api/orders",
+        json={
+            "customer_name": "Garvit",
+            "customer_email": "Garvit@Example.com",
+            "customer_phone": "555-0199",
+            "fulfillment_type": "pickup",
+            "notes": "Oat milk please",
+            "items": [
+                {"name": "Espresso", "quantity": 2},
+                {"name": "Maple Pecan Latte", "quantity": 1},
+            ],
+        },
+    )
+    assert res.status_code == 201
+    data = res.json()
+    assert data["success"] is True
+    assert data["order_id"] >= 1
+    assert data["status"] == "confirmed"
+    assert data["total_amount"] == 13.50
+    assert len(data["items"]) == 2
+
+    fetch_res = client.get(f"/api/orders/{data['order_id']}")
+    assert fetch_res.status_code == 200
+    assert fetch_res.json()["total_amount"] == 13.50
+
+    bad_res = client.post(
+        "/api/orders",
+        json={
+            "customer_name": "Garvit",
+            "customer_email": "garvit@example.com",
+            "items": [{"name": "Nonexistent Drink", "quantity": 1}],
+        },
+    )
+    assert bad_res.status_code == 400
+    assert "Unknown or unavailable menu item" in bad_res.json()["detail"]
+
+
